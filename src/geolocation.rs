@@ -15,10 +15,20 @@ struct IpWhoIsResponse {
     longitude: f64,
 }
 
-/// Fetches the current approximate location from a free IP-geolocation
-/// service. Falls back to the last successful lookup cached on disk if the
-/// live request fails (offline, rate-limited, etc.).
+/// A machine's location essentially never changes minute to minute, so
+/// once cached we skip the live lookup entirely for this long — running
+/// on a 1-minute refresh timer shouldn't mean hammering a free
+/// third-party API every minute forever.
+const CACHE_FRESH_FOR: Duration = Duration::from_secs(60 * 60);
+
+/// Returns the current approximate location, from a free IP-geolocation
+/// service. Reuses the on-disk cache without a network call if it's
+/// still fresh; otherwise does a live lookup, falling back to a stale
+/// cache if the live request fails (offline, rate-limited, etc.).
 pub fn fetch_location() -> Result<Location> {
+    if let Some(loc) = load_fresh_cache() {
+        return Ok(loc);
+    }
     match fetch_from_api() {
         Ok(loc) => {
             if let Err(e) = save_cache(&loc) {
@@ -65,6 +75,21 @@ fn save_cache(loc: &Location) -> Result<()> {
 fn load_cache() -> Result<Location> {
     let data = std::fs::read_to_string(cache_path()?)?;
     Ok(serde_json::from_str(&data)?)
+}
+
+fn load_fresh_cache() -> Option<Location> {
+    let path = cache_path().ok()?;
+    let age = std::fs::metadata(&path)
+        .ok()?
+        .modified()
+        .ok()?
+        .elapsed()
+        .ok()?;
+    if age < CACHE_FRESH_FOR {
+        load_cache().ok()
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

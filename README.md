@@ -11,7 +11,8 @@ which composites the day (`earth.jpg`) and night-lights (`night.jpg`)
 textures from the `xplanet-images` package across a soft terminator band.
 This tool determines your longitude via IP geolocation, drives xplanet,
 overlays the date/time, and republishes the result as the `cosmic-bg`
-wallpaper.
+wallpaper. The geolocation result is cached for an hour so a 1-minute
+refresh timer doesn't hit the free lookup API on every run.
 
 ## Requirements
 
@@ -53,7 +54,7 @@ your panel setup reserves a different amount of space.
 ## Keeping it live
 
 Install the binary and enable the systemd `--user` timer so it refreshes
-automatically every 15 minutes:
+automatically every minute (so the displayed clock stays accurate):
 
 ```bash
 cargo install --path . --root ~/.local
