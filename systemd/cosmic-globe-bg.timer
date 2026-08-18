@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the live day/night Earth desktop background every 15 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

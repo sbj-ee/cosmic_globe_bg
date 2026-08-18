@@ -1,0 +1,6 @@
+[Unit]
+Description=Render and publish the live day/night Earth desktop background
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/cosmic-globe-bg
