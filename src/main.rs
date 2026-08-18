@@ -4,6 +4,7 @@ mod overlay;
 mod paths;
 mod render;
 mod screen;
+mod solar;
 
 use anyhow::Result;
 use clap::Parser;
@@ -71,7 +72,7 @@ fn main() -> Result<()> {
         &output_path,
     )?;
 
-    overlay::overlay_datetime(&output_path, cli.top_offset)?;
+    overlay::overlay_datetime(&output_path, cli.top_offset, location)?;
 
     match &cli.dry_run {
         Some(path) => eprintln!("dry run complete: {}", path.display()),

@@ -1,3 +1,5 @@
+use crate::geolocation::Location;
+use crate::solar;
 use ab_glyph::{FontRef, PxScale};
 use anyhow::{Context, Result};
 use image::Rgba;
@@ -11,13 +13,14 @@ const FONT_SCALE: f32 = 22.0;
 const TEXT_COLOR: Rgba<u8> = Rgba([0, 255, 60, 255]);
 const SHADOW_COLOR: Rgba<u8> = Rgba([0, 0, 0, 200]);
 
-/// Draws the current local date/time (plus UTC) in the top-left corner of
-/// the image at `image_path`, overwriting it in place, as bright green
-/// monospace text with a soft drop shadow for legibility (no background
-/// box). `top_offset` pixels are left clear above the text block, so it
-/// can be pushed down below panels/bars (e.g. a COSMIC top panel + a
-/// layer-shell stock ticker) that sit over the wallpaper.
-pub fn overlay_datetime(image_path: &Path, top_offset: i32) -> Result<()> {
+/// Draws the current local date/time (plus UTC, sunrise, and sunset) in
+/// the top-left corner of the image at `image_path`, overwriting it in
+/// place, as bright green monospace text with a soft drop shadow for
+/// legibility (no background box). `top_offset` pixels are left clear
+/// above the text block, so it can be pushed down below panels/bars
+/// (e.g. a COSMIC top panel + a layer-shell stock ticker) that sit over
+/// the wallpaper.
+pub fn overlay_datetime(image_path: &Path, top_offset: i32, location: Location) -> Result<()> {
     let mut img = image::open(image_path)
         .with_context(|| format!("failed to open rendered image {}", image_path.display()))?
         .to_rgba8();
@@ -28,10 +31,24 @@ pub fn overlay_datetime(image_path: &Path, top_offset: i32) -> Result<()> {
 
     let now_local = chrono::Local::now();
     let now_utc = chrono::Utc::now();
+    let sun_times = solar::compute(location, now_local.date_naive());
+    let fmt_sun_time = |t: Option<chrono::DateTime<chrono::Local>>| match t {
+        Some(t) => t.format("%-I:%M %p").to_string(),
+        None => "--:-- --".to_string(),
+    };
+
     let lines = [
         now_local.format("%A, %B %-d, %Y").to_string(),
         now_local.format("%-I:%M %p %Z").to_string(),
         now_utc.format("%H:%M UTC").to_string(),
+        format!(
+            "Sunrise {}",
+            fmt_sun_time(sun_times.as_ref().and_then(|s| s.sunrise))
+        ),
+        format!(
+            "Sunset  {}",
+            fmt_sun_time(sun_times.as_ref().and_then(|s| s.sunset))
+        ),
     ];
 
     let scale = PxScale::from(FONT_SCALE);
