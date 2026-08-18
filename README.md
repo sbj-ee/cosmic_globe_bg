@@ -3,7 +3,7 @@
 A live, self-updating desktop background for the COSMIC desktop: a
 NASA/launch-tracker-style Earth map with real-time day/night shading,
 horizontally centered on your own longitude, with the current date/time
-drawn in the top-left corner.
+drawn in the top-left corner as bright green monospace text.
 
 Rendering is delegated to [xplanet](https://xplanet.sourceforge.net/),
 which composites the day (`earth.jpg`) and night-lights (`night.jpg`)
@@ -16,8 +16,8 @@ wallpaper.
 
 - `xplanet` and `xplanet-images` (`sudo apt install xplanet xplanet-images`)
 - A COSMIC desktop session (`cosmic-bg`)
-- DejaVu Sans Bold, normally already present at
-  `/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf` on Debian/Ubuntu
+- DejaVu Sans Mono Bold, normally already present at
+  `/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf` on Debian/Ubuntu
 
 ## Build
 
