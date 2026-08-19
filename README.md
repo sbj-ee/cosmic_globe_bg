@@ -39,10 +39,16 @@ cargo run --release
 
 Each run alternates between two cached output files
 (`~/.cache/cosmic_globe_bg/bg_a.png` / `bg_b.png`) and rewrites the
-`source:` field of
-`~/.config/cosmic/com.system76.CosmicBackground/v1/all` to point at the
-new one, since a config-file change is what reliably makes `cosmic-bg`
-pick up the new image.
+`source:` field of your cosmic-bg config to point at the new one, since a
+config-file change is what reliably makes `cosmic-bg` pick up the new
+image.
+
+Which config file that is depends on your COSMIC setup, under
+`~/.config/cosmic/com.system76.CosmicBackground/v1/`: when `same-on-all`
+is true the single `all` config is used, and when it is false `cosmic-bg`
+ignores `all` entirely and reads a per-output `output.<NAME>` config for
+each output listed in `backgrounds`. The tool resolves this on every run
+and updates whichever files are actually in use.
 
 By default the map is rendered at your current output's exact resolution
 (detected via `cosmic-randr`), so `cosmic-bg`'s Zoom scaling has nothing

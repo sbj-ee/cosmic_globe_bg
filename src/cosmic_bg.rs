@@ -1,11 +1,55 @@
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
-const CONFIG_REL_PATH: &str = ".config/cosmic/com.system76.CosmicBackground/v1/all";
+const CONFIG_REL_DIR: &str = ".config/cosmic/com.system76.CosmicBackground/v1";
 
-pub fn cosmic_bg_config_path() -> Result<PathBuf> {
+pub fn cosmic_bg_config_dir() -> Result<PathBuf> {
     let home = dirs::home_dir().context("could not determine home directory")?;
-    Ok(home.join(CONFIG_REL_PATH))
+    Ok(home.join(CONFIG_REL_DIR))
+}
+
+/// Parses the RON list in the `backgrounds` config file (e.g.
+/// `[\n    "eDP-1",\n]`) into the output names it contains.
+fn parse_backgrounds_list(contents: &str) -> Vec<String> {
+    contents
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Resolves which config file(s) cosmic-bg actually reads its wallpaper from.
+///
+/// When `same-on-all` is true (or absent) that is the single `all` config.
+/// When it is false, cosmic-bg ignores `all` entirely and uses a per-output
+/// `output.<NAME>` config for each output listed in `backgrounds`.
+pub fn active_config_paths() -> Result<Vec<PathBuf>> {
+    let dir = cosmic_bg_config_dir()?;
+    let all = dir.join("all");
+
+    let same_on_all = std::fs::read_to_string(dir.join("same-on-all"))
+        .map(|s| s.trim() != "false")
+        .unwrap_or(true);
+    if same_on_all {
+        return Ok(vec![all]);
+    }
+
+    let listed = std::fs::read_to_string(dir.join("backgrounds"))
+        .map(|s| parse_backgrounds_list(&s))
+        .unwrap_or_default();
+    let per_output: Vec<PathBuf> = listed
+        .iter()
+        .map(|name| dir.join(format!("output.{name}")))
+        .filter(|p| p.exists())
+        .collect();
+
+    // Fall back to `all` rather than silently publishing nowhere.
+    Ok(if per_output.is_empty() {
+        vec![all]
+    } else {
+        per_output
+    })
 }
 
 /// Picks whichever of bg_a.png / bg_b.png the current cosmic-bg config is
@@ -17,10 +61,10 @@ pub fn next_output_path() -> Result<PathBuf> {
     let a = dir.join("bg_a.png");
     let b = dir.join("bg_b.png");
 
-    let config_path = cosmic_bg_config_path()?;
-    if config_path.exists() {
-        let contents = std::fs::read_to_string(&config_path)
-            .with_context(|| format!("could not read {}", config_path.display()))?;
+    for config_path in active_config_paths()? {
+        let Ok(contents) = std::fs::read_to_string(&config_path) else {
+            continue;
+        };
         if contents.contains(a.to_string_lossy().as_ref()) {
             return Ok(b);
         }
@@ -48,30 +92,31 @@ fn replace_source_line(contents: &str, image_path: &Path) -> Option<String> {
     found.then_some(updated)
 }
 
-/// Rewrites the cosmic-bg RON config's `source:` field to point at
-/// `image_path`, leaving every other field untouched.
+/// Rewrites the `source:` field of every cosmic-bg config that is actually in
+/// use to point at `image_path`, leaving every other field untouched.
 pub fn publish(image_path: &Path) -> Result<()> {
-    let config_path = cosmic_bg_config_path()?;
-    let contents = std::fs::read_to_string(&config_path).with_context(|| {
-        format!(
-            "could not read cosmic-bg config at {}",
-            config_path.display()
-        )
-    })?;
+    for config_path in active_config_paths()? {
+        let contents = std::fs::read_to_string(&config_path).with_context(|| {
+            format!(
+                "could not read cosmic-bg config at {}",
+                config_path.display()
+            )
+        })?;
 
-    let updated = replace_source_line(&contents, image_path).with_context(|| {
-        format!(
-            "no 'source:' line found in {} - is cosmic-bg configured yet?",
-            config_path.display()
-        )
-    })?;
+        let updated = replace_source_line(&contents, image_path).with_context(|| {
+            format!(
+                "no 'source:' line found in {} - is cosmic-bg configured yet?",
+                config_path.display()
+            )
+        })?;
 
-    std::fs::write(&config_path, updated).with_context(|| {
-        format!(
-            "could not write cosmic-bg config at {}",
-            config_path.display()
-        )
-    })?;
+        std::fs::write(&config_path, updated).with_context(|| {
+            format!(
+                "could not write cosmic-bg config at {}",
+                config_path.display()
+            )
+        })?;
+    }
     Ok(())
 }
 
@@ -99,5 +144,14 @@ mod tests {
         assert!(
             replace_source_line("(\n    output: \"all\",\n)\n", Path::new("/x/bg_a.png")).is_none()
         );
+    }
+
+    #[test]
+    fn parses_output_names_from_backgrounds_list() {
+        assert_eq!(
+            parse_backgrounds_list("[\n    \"eDP-1\",\n    \"DP-2\",\n]\n"),
+            vec!["eDP-1".to_string(), "DP-2".to_string()]
+        );
+        assert!(parse_backgrounds_list("[\n]\n").is_empty());
     }
 }
