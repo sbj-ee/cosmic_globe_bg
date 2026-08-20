@@ -57,6 +57,14 @@ leaves `--top-offset` pixels (default `100`) clear above it, to sit below
 a COSMIC top panel + a layer-shell bar (e.g. a stock ticker); adjust it if
 your panel setup reserves a different amount of space.
 
+`cosmic-bg` has no crossfade/transition support — every wallpaper change
+is an instant hard cut. To keep a fast refresh timer from visibly
+flashing the whole image, the xplanet render itself is only redone every
+`--map-refresh-secs` seconds (default `900` = 15 minutes, since the
+terminator's movement is imperceptible on shorter timescales); runs in
+between reuse that cached render and just re-composite the date/time
+text on top, so the swap only visibly changes where the clock does.
+
 ## Keeping it live
 
 Install the binary and enable the systemd `--user` timer so it refreshes

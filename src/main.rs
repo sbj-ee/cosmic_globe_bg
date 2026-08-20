@@ -1,3 +1,4 @@
+mod base_map;
 mod cosmic_bg;
 mod geolocation;
 mod overlay;
@@ -6,9 +7,10 @@ mod render;
 mod screen;
 mod solar;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 use std::path::PathBuf;
+use std::time::Duration;
 
 const FALLBACK_GEOMETRY: (u32, u32) = (3840, 1920);
 
@@ -34,6 +36,15 @@ struct Cli {
     /// wallpaper.
     #[arg(long, default_value_t = 100)]
     top_offset: i32,
+
+    /// How often (in seconds) to actually re-render the Earth map with
+    /// xplanet. Runs in between reuse the cached render and only
+    /// re-composite the date/time text, so on a fast refresh timer the
+    /// published image only visibly changes where the clock does,
+    /// instead of the whole wallpaper hard-cutting every run (cosmic-bg
+    /// has no crossfade/transition support to smooth that over).
+    #[arg(long, default_value_t = 900)]
+    map_refresh_secs: u64,
 }
 
 fn main() -> Result<()> {
@@ -58,19 +69,21 @@ fn main() -> Result<()> {
     let cache_dir = paths::cache_dir()?;
     let xplanet_config = render::write_config(&cache_dir)?;
 
+    let base_map = base_map::ensure(
+        &cache_dir,
+        &xplanet_config,
+        location.longitude,
+        &geometry,
+        Duration::from_secs(cli.map_refresh_secs),
+    )?;
+
     let output_path = match &cli.dry_run {
         Some(path) => path.clone(),
         None => cosmic_bg::next_output_path()?,
     };
 
-    render::render_map(
-        &render::RenderOptions {
-            longitude: location.longitude,
-            geometry,
-            config_path: xplanet_config,
-        },
-        &output_path,
-    )?;
+    std::fs::copy(&base_map, &output_path)
+        .with_context(|| format!("could not copy base map to {}", output_path.display()))?;
 
     overlay::overlay_datetime(&output_path, cli.top_offset, location)?;
 
